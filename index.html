@@ -94,7 +94,7 @@ E.ready=new Promise(res=>{
 function sf(fen,d){return new Promise(r=>{let cp=0,fin=false;const h=e=>{const s=String(e.data),m=s.match(/score (cp|mate) (-?\d+)/);
  if(m&&/ depth /.test(s))cp=m[1]=="cp"?+m[2]:(+m[2]>0?10000-m[2]:-10000-m[2]);
  if(s.startsWith("bestmove")&&!fin){fin=true;E.sf.removeEventListener("message",h);r({cp,best:s.split(" ")[1]})}};
- E.sf.addEventListener("message",h);E.sf.postMessage("position fen "+fen);E.sf.postMessage("go depth "+d);
+ E.sf.addEventListener("message",h);E.sf.postMessage("position fen "+fen);E.sf.postMessage("go depth "+d+" movetime 450");
  setTimeout(()=>{if(!fin){fin=true;E.sf.removeEventListener("message",h);r(bi(fen))}},9000)})}
 const sc=m=>m.captured?V[m.captured]*10-V[m.piece]:0;
 function stat(t){let s=0;t.board().forEach((r,i)=>r.forEach((p,j)=>{if(!p)return;const ct=(3.5-Math.abs(3.5-j))+(3.5-Math.abs(3.5-i));s+=(p.color=="w"?1:-1)*(V[p.type]+(p.type=="n"||p.type=="b"||p.type=="p"?ct*3:0))}));return t.turn()=="w"?s:-s}
@@ -103,7 +103,7 @@ function nm(t,d,a,b){const ms=t.moves({verbose:true});if(!ms.length)return t.in_
 function bi(fen){const t=new Chess(fen),ms=t.moves({verbose:true});ms.sort((x,y)=>sc(y)-sc(x));let a=-1e9,best=ms[0];
  for(const m of ms){t.move(m);const v=-nm(t,2,-1e9,-a);t.undo();if(v>a){a=v;best=m}}return{cp:a,best:best.from+best.to+(best.promotion||"")}}
 const C={};let Q=Promise.resolve();
-function ev(f){return C[f]||(C[f]=Q=Q.then(async()=>{await E.ready;await new Promise(r=>setTimeout(r,15));return E.sf?sf(f,12):bi(f)}))}
+function ev(f){return C[f]||(C[f]=Q=Q.then(async()=>{await E.ready;await new Promise(r=>setTimeout(r,15));return E.sf?sf(f,14):bi(f)}))}
 function san(fen,u){const t=new Chess(fen),r=t.move({from:u.slice(0,2),to:u.slice(2,4),promotion:u[4]});return r?r.san:u}
 function hang(fen){let b=[0,"",""];const t=new Chess(fen);t.moves({verbose:true}).forEach(x=>{if(!x.captured)return;const v=V[x.captured];if(v<=b[0])return;const u=new Chess(fen);u.move(x);if(!u.moves({verbose:true}).some(y=>y.to==x.to))b=[v,x.to,x.captured]});return b}
 function book(h){return std?OP.find(o=>h.length<=o.line.length&&h.every((m,i)=>o.line[i]==m)):null}
@@ -182,8 +182,9 @@ function speak(t,force){if(!force&&!$("#vo").checked)return;const sv=$("#vsel").
 async function play(m){
  busy=true;sel=null;dots=[];hint=[];const f0=g.fen(),side=g.turn();
  say("…","#888","Thinking…");
- const A0=await ev(f0),mv=g.move({from:m.from,to:m.to,promotion:m.promotion});
+ const mv=g.move({from:m.from,to:m.to,promotion:m.promotion});
  last=[mv.from,mv.to];draw(mv.to);slide(mv);
+ const A0=await ev(f0);
  const f1=g.fen(),over=g.game_over();let cp1,A1=null;
  if(over)cp1=g.in_checkmate()?10000:0;else{A1=await ev(f1);cp1=-A1.cp}
  const loss=Math.max(0,wp(A0.cp)-wp(cp1)),bs=san(f0,A0.best),hg=over?[0,"",""]:hang(f1),bk=book(g.history()),cl=s=>s.replace(/[+#]/g,"");
@@ -208,9 +209,10 @@ async function play(m){
   let r=null;
   if(L&&L.line){const h=g.history();if(L.line[h.length]&&h.every((x,i)=>x==L.line[i]))r=L.line[h.length]}
   if(!r&&A1)r=san(f1,A1.best);
-  await new Promise(z=>setTimeout(z,450));
+  await new Promise(z=>setTimeout(z,150));
   const o=g.move(r);if(o){last=[o.from,o.to];draw(o.to);await slide(o);log.push({s:o.san,c:null});hs();
    if(g.game_over())say("Game over","#888",g.in_checkmate()?"Checkmate. Your opponent mated you.":"The game is drawn.")}
+  if(!g.game_over())ev(g.fen());
  }
  busy=false}
 bd.onclick=e=>{if(busy)return;const q=e.target.closest("[data-q]");if(!q)return;const s=q.dataset.q,p=g.get(s);
@@ -241,7 +243,8 @@ $("#an").onclick=()=>{const m=log.filter(x=>x.c);if(!m.length){say("Analysis","#
  say("Analysis","#3b82f6",t);speak(t)};
 window.addEventListener("resize",()=>draw());fill();
 </script><script type="module">
-import {KokoroTTS} from "https://cdn.jsdelivr.net/npm/kokoro-js@1.2.1/+esm";
+import {KokoroTTS,env} from "https://cdn.jsdelivr.net/npm/kokoro-js@1.2.1/+esm";
+try{env.backends.onnx.wasm.proxy=true}catch(e){}
 const st=document.getElementById("nvs");let tts=null,loading=null,au=null,tok=0;
 function load(){if(tts)return Promise.resolve(tts);if(!loading){st.textContent="Loading natural voice (about 90 MB, first time only)…";
  loading=KokoroTTS.from_pretrained("onnx-community/Kokoro-82M-v1.0-ONNX",{dtype:"q8",device:"wasm",progress_callback:p=>{if(p&&p.status=="progress"&&p.file&&/\.onnx$/.test(p.file))st.textContent="Loading natural voice… "+Math.round(p.progress)+"%"}})
